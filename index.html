@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1440">
+<title>Afriland First Bank — Real-time Risk & Fraud Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  :root {
+    --afriland-red:   #9F1F2F;
+    --afriland-deep:  #7A1322;
+    --afriland-dark:  #2C1810;
+    --cream:          #F8F5EE;
+    --cream-2:        #EFEAE0;
+    --gold:           #C9A961;
+    --gold-soft:      #E0CFA0;
+    --grey:           #6B6660;
+    --grey-light:     #B5AFA6;
+    --line:           #E8E4DC;
+    --good:           #15803D;
+    --warn:           #B45309;
+    --bad:            #B91C1C;
+    --info:           #1E4E8C;
+    --bg-dark:        #1A1A1F;
+    --card-dark:      #252429;
+    --text-light:     #E8E4DC;
+    --mono:           ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--cream);
+    color: var(--afriland-dark);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    min-width: 1380px;
+  }
+  /* Header */
+  header.top {
+    position: sticky; top: 0; z-index: 100;
+    background: white;
+    border-bottom: 3px solid var(--afriland-red);
+    padding: 14px 28px;
+    display: grid; grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .brand-logo {
+    width: 38px; height: 38px;
+    background: var(--afriland-red);
+    border-radius: 4px;
+    position: relative;
+    display: grid; place-items: center;
+    color: white; font-weight: 800; font-size: 18px;
+    letter-spacing: -1px;
+  }
+  .brand-text {
+    display: flex; flex-direction: column;
+  }
+  .brand-name { font-size: 16px; font-weight: 700; color: var(--afriland-red); letter-spacing: 0.2px;}
+  .brand-tag  { font-size: 11px; color: var(--grey); margin-top: 2px;}
+  .view-switcher {
+    display: flex; gap: 4px;
+    background: var(--cream-2);
+    padding: 4px;
+    border-radius: 6px;
+  }
+  .view-btn {
+    padding: 8px 18px;
+    border: none; background: transparent;
+    color: var(--afriland-dark);
+    font-weight: 600; font-size: 13px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .view-btn.active {
+    background: var(--afriland-red); color: white;
+    box-shadow: 0 2px 4px rgba(159,31,47,0.25);
+  }
+  .view-btn:not(.active):hover { background: rgba(159,31,47,0.08); }
+  .header-meta {
+    text-align: right;
+    font-size: 11px; color: var(--grey);
+    line-height: 1.5;
+  }
+  .header-meta .live { color: var(--good); font-weight: 700; }
+  .live-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    background: var(--good); border-radius: 50%;
+    margin-right: 5px;
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.35; }
+  }
+  /* Views */
+  .view { display: none; padding: 22px 28px 50px; }
+  .view.active { display: block; }
+  /* Grid 4-quadrant */
+  .quad-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 18px;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+  .quad {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 20px 22px;
+    min-height: 320px;
+  }
+  .quad-title {
+    display: flex; align-items: center;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 10px; margin-bottom: 16px;
+  }
+  .quad-title h2 {
+    margin: 0;
+    font-size: 14px;
+    color: var(--afriland-red);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .quad-title .sep { color: var(--grey-light); margin: 0 10px; font-weight: 400;}
+  .quad-title .sub { color: var(--grey); font-weight: 500;}
+  /* KPI cards */
+  .kpi-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+  }
+  .kpi {
+    text-align: left;
+  }
+  .kpi .value {
+    display: flex; align-items: baseline; gap: 8px;
+    margin-bottom: 4px;
+  }
+  .kpi .v {
+    font-size: 26px; font-weight: 700;
+    color: var(--afriland-dark);
+    letter-spacing: -0.5px;
+  }
+  .kpi .delta {
+    font-size: 12px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 2px;
+  }
+  .kpi .delta.up   { color: var(--good); }
+  .kpi .delta.down { color: var(--bad);  }
+  .kpi .delta.flat { color: var(--grey); }
+  .kpi .label {
+    color: var(--grey); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    font-weight: 600;
+  }
+  .kpi .sublabel {
+    color: var(--grey-light); font-size: 11px;
+    margin-top: 2px;
+  }
+  /* Comparison table mini */
+  .compare-row {
+    display: grid;
+    grid-template-columns: 110px 1fr 50px;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px dotted var(--line);
+    font-size: 12px;
+  }
+  .compare-row:last-child { border-bottom: none; }
+  .compare-row .name { font-weight: 600; }
+  .compare-row .bar  {
+    height: 12px; background: var(--cream-2);
+    border-radius: 3px; overflow: hidden;
+    position: relative;
+  }
+  .compare-row .bar .fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--afriland-red), var(--afriland-deep));
+    border-radius: 3px;
+  }
+  .compare-row.afriland .name { color: var(--afriland-red); }
+  .compare-row.afriland .bar .fill {
+    background: linear-gradient(90deg, var(--afriland-red), var(--gold));
+  }
+  .compare-row .val {
+    text-align: right;
+    font-family: var(--mono); font-size: 11px;
+    color: var(--afriland-dark);
+  }
+  /* Section heading inside quad */
+  .qsection {
+    font-size: 11px;
+    color: var(--grey);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin: 14px 0 8px;
+    font-weight: 700;
+  }
+  .qsection:first-child { margin-top: 0; }
+  /* Channel cards (bottom-right) */
+  .channels {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+  }
+  .channel {
+    background: var(--cream);
+    border-left: 3px solid var(--afriland-red);
+    padding: 10px 12px;
+    border-radius: 0 4px 4px 0;
+  }
+  .channel .ch-name { font-size: 11px; color: var(--grey); font-weight: 700; text-transform: uppercase;}
+  .channel .ch-val { font-size: 18px; font-weight: 700; color: var(--afriland-dark); margin: 2px 0; }
+  .channel .ch-bar {
+    height: 4px; background: var(--line); border-radius: 2px; margin-top: 6px;
+    overflow: hidden;
+  }
+  .channel .ch-bar .ch-fill {
+    height: 100%; background: var(--afriland-red);
+  }
+  .channel.alert { border-left-color: var(--bad); background: #FDF5F5; }
+  .channel.warn  { border-left-color: var(--warn); background: #FEF8EE; }
+  .channel.good  { border-left-color: var(--good); background: #F0FAF3; }
+  /* Stress scenarios */
+  .stress-list {
+    display: grid; gap: 10px;
+  }
+  .stress-row {
+    display: grid;
+    grid-template-columns: 1fr 70px 90px;
+    align-items: center;
+    padding: 10px 12px;
+    background: var(--cream);
+    border-radius: 4px;
+    border-left: 3px solid var(--afriland-red);
+    font-size: 12px;
+  }
+  .stress-row.danger { border-left-color: var(--bad); background: #FDF5F5; }
+  .stress-row.warn   { border-left-color: var(--warn); background: #FEF8EE; }
+  .stress-row .scen-name { font-weight: 600; color: var(--afriland-dark); }
+  .stress-row .scen-sub  { color: var(--grey); font-size: 11px;}
+  .stress-row .scen-d    { font-family: var(--mono); font-weight: 700; text-align: center;}
+  .stress-row .scen-imp  { text-align: right; font-family: var(--mono); }
+  .stress-row .scen-imp.neg { color: var(--bad);}
+  /* Cameroon map block */
+  .cm-map-wrap {
+    display: grid;
+    grid-template-columns: 1fr 130px;
+    align-items: start;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .cm-map svg { width: 130px; height: auto; }
+  .cm-legend { font-size: 11px; line-height: 1.6;}
+  .cm-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle;}
+  /* View 2 — cockpit */
+  .cockpit {
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .hero {
+    background: white;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--afriland-red);
+    padding: 14px 18px;
+    border-radius: 4px;
+    position: relative;
+  }
+  .hero .label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px;
+    color: var(--grey); font-weight: 700;
+  }
+  .hero .v {
+    font-size: 28px; font-weight: 700;
+    color: var(--afriland-dark);
+    margin: 4px 0; letter-spacing: -0.5px;
+  }
+  .hero .sub { font-size: 11px; color: var(--grey);}
+  .hero .live-tag { position: absolute; top: 14px; right: 14px;}
+  .cockpit-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 18px;
+  }
+  .cockpit-grid > section {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 18px 20px;
+    min-height: 260px;
+  }
+  .cockpit-grid h3 {
+    margin: 0 0 12px;
+    color: var(--afriland-red);
+    font-size: 13px; text-transform: uppercase; letter-spacing: 1px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  /* Alert feed */
+  .alert-list { font-size: 12px; max-height: 380px; overflow-y: auto; }
+  .alert-row {
+    display: grid;
+    grid-template-columns: 56px 50px 1fr 70px;
+    gap: 8px;
+    padding: 8px 4px;
+    border-bottom: 1px dotted var(--line);
+    animation: slideIn 0.4s ease;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-8px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .alert-time { color: var(--grey); font-family: var(--mono); font-size: 11px;}
+  .alert-sev {
+    display: inline-block; text-align: center;
+    font-size: 10px; font-weight: 700;
+    padding: 2px 0; border-radius: 3px;
+    text-transform: uppercase;
+  }
+  .alert-sev.high { background: #FCE9E9; color: var(--bad);}
+  .alert-sev.med  { background: #FEF4DF; color: var(--warn);}
+  .alert-sev.low  { background: #E9F6EE; color: var(--good);}
+  .alert-score { text-align: right; font-family: var(--mono); color: var(--afriland-dark); }
+  /* Math view */
+  .math-view {
+    background: var(--bg-dark);
+    color: var(--text-light);
+    margin: 0 -28px -50px;
+    padding: 30px 60px 80px;
+    min-height: calc(100vh - 80px);
+  }
+  .math-view .math-container { max-width: 1100px; margin: 0 auto; }
+  .math-view h2 {
+    color: var(--gold);
+    border-bottom: 1px solid #3A3A40;
+    padding-bottom: 8px;
+    font-size: 20px;
+    margin-top: 36px;
+  }
+  .math-view h2:first-child { margin-top: 0; }
+  .math-view h2 .num {
+    color: var(--afriland-red);
+    font-family: var(--mono);
+    margin-right: 12px;
+    font-size: 16px;
+  }
+  .math-view h3 {
+    color: var(--cream); font-size: 14px;
+    margin-top: 18px; margin-bottom: 8px;
+  }
+  .math-view p, .math-view li { color: #C0BAB0; font-size: 13.5px;}
+  .math-view code, .math-view pre {
+    font-family: var(--mono); font-size: 12.5px;
+    background: var(--card-dark);
+    color: var(--gold-soft);
+    padding: 1px 5px; border-radius: 3px;
+  }
+  .math-view pre {
+    padding: 14px 18px; border-radius: 4px;
+    overflow-x: auto;
+    border-left: 3px solid var(--afriland-red);
+    margin: 12px 0;
+    line-height: 1.6;
+  }
+  .math-view .eq {
+    background: var(--card-dark);
+    padding: 12px 16px;
+    border-radius: 4px;
+    font-family: var(--mono);
+    color: var(--gold-soft);
+    margin: 12px 0;
+    text-align: center;
+    font-size: 14px;
+  }
+  .math-view table {
+    width: 100%; border-collapse: collapse;
+    font-size: 12px; margin: 10px 0;
+  }
+  .math-view th, .math-view td {
+    border-bottom: 1px solid #3A3A40;
+    padding: 6px 10px; text-align: left;
+  }
+  .math-view th { color: var(--gold); text-transform: uppercase; font-size: 11px;}
+  .math-view td.right { text-align: right; font-family: var(--mono);}
+  /* Footer */
+  footer {
+    border-top: 2px solid var(--afriland-red);
+    margin-top: 30px;
+    padding: 16px 28px;
+    font-size: 11px; color: var(--grey);
+    background: white;
+    display: flex; justify-content: space-between;
+  }
+  footer .ref { text-align: right; font-style: italic; }
+  /* Tooltip helper */
+  .syn-tag {
+    background: var(--gold-soft);
+    color: var(--afriland-dark);
+    font-size: 9px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    vertical-align: middle;
+    margin-left: 6px;
+  }
+  /* Charts inside cards */
+  .chart-wrap { position: relative; height: 220px; margin-top: 6px;}
+  .small-chart { height: 100px;}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <div class="brand-logo">A</div>
+    <div class="brand-text">
+      <div class="brand-name">Afriland First Bank</div>
+      <div class="brand-tag">Real-time Risk &amp; Fraud Dashboard · Yaoundé</div>
+    </div>
+  </div>
+  <div class="view-switcher">
+    <button class="view-btn active" data-view="compare">1 · Positionnement</button>
+    <button class="view-btn" data-view="cockpit">2 · Cockpit Live</button>
+    <button class="view-btn" data-view="math">3 · Math</button>
+  </div>
+  <div class="header-meta">
+    <div><span class="live-dot"></span><span class="live">LIVE</span> · données synthétiques</div>
+    <div id="clock">—</div>
+    <div>Cours · JHU Imagine · Lecture 5</div>
+  </div>
+</header>
+
+<!-- ============================================================ -->
+<!-- VIEW 1 — POSITIONNEMENT CONCURRENTIEL                         -->
+<!-- ============================================================ -->
+<div class="view active" id="view-compare">
+  <div class="quad-grid">
+
+    <!-- Q1 : CHIFFRES CLÉS RISQUE -->
+    <div class="quad">
+      <div class="quad-title">
+        <h2>Chiffres clés risque</h2>
+        <span class="sep">|</span>
+        <span class="sub">Afriland · vs M-1</span>
+        <span class="syn-tag">Synthétique</span>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="value">
+            <span class="v">4,2 Md</span><span style="font-size:13px;color:var(--grey);">FCFA</span>
+            <span class="delta down">▲ +6,2 %</span>
+          </div>
+          <div class="label">VaR 1-jour 99 %</div>
+          <div class="sublabel">Marché · variance-covariance</div>
+        </div>
+        <div class="kpi">
+          <div class="value">
+            <span class="v">87 M</span><span style="font-size:13px;color:var(--grey);">FCFA</span>
+            <span class="delta down">▲ +18,4 %</span>
+          </div>
+          <div class="label">Mule Ring Expected Loss 24h</div>
+          <div class="sublabel">GNN GraphSAGE · score ≥ 0,9</div>
+        </div>
+        <div class="kpi">
+          <div class="value">
+            <span class="v">8,5 %</span>
+            <span class="delta flat">— +0,1 pt</span>
+          </div>
+          <div class="label">Créances en souffrance</div>
+          <div class="sublabel">Stock total / encours brut</div>
+        </div>
+        <div class="kpi">
+          <div class="value">
+            <span class="v">14,2 %</span>
+            <span class="delta up">▼ −0,3 pt</span>
+          </div>
+          <div class="label">Ratio CET1 COBAC</div>
+          <div class="sublabel">Min réglementaire : 10,5 %</div>
+        </div>
+      </div>
+
+      <div class="qsection">Distribution P&amp;L 1-jour (10 000 simulations)</div>
+      <div class="chart-wrap small-chart"><canvas id="varCurve"></canvas></div>
+    </div>
+
+    <!-- Q2 : POSITIONNEMENT MARCHÉ -->
+    <div class="quad">
+      <div class="quad-title">
+        <h2>Marché</h2>
+        <span class="sep">|</span>
+        <span class="sub">Afriland vs peers Cameroun</span>
+      </div>
+
+      <div class="qsection">Satisfaction client — Sagaci Research 2025 (net %)</div>
+      <div id="satisfaction-bars">
+        <!-- filled by JS -->
+      </div>
+
+      <div class="cm-map-wrap">
+        <div>
+          <div class="qsection">Parts de marché crédits — BEAC / COBAC 2024-25</div>
+          <div id="credit-bars">
+            <!-- filled by JS -->
+          </div>
+          <div class="qsection" style="margin-top:14px">Actifs totaux — Md FCFA · EcoMatin 2024</div>
+          <div id="asset-bars">
+            <!-- filled by JS -->
+          </div>
+        </div>
+        <div class="cm-map">
+          <svg viewBox="0 0 130 200" xmlns="http://www.w3.org/2000/svg">
+            <!-- Simplified Cameroon silhouette -->
+            <path d="M 55 8
+                     L 95 12 L 110 30 L 118 55 L 105 80
+                     L 115 105 L 122 130 L 105 150 L 95 170
+                     L 75 188 L 55 192 L 35 178 L 22 158
+                     L 18 130 L 25 105 L 12 85 L 18 60
+                     L 30 35 L 42 20 Z"
+                  fill="var(--afriland-red)" opacity="0.85"
+                  stroke="var(--afriland-deep)" stroke-width="0.8"/>
+            <!-- Yaoundé -->
+            <circle cx="70" cy="135" r="3.5" fill="white" stroke="var(--gold)" stroke-width="1.2"/>
+            <text x="76" y="138" font-size="8" fill="white" font-weight="700">Yaoundé</text>
+            <!-- Douala -->
+            <circle cx="48" cy="148" r="3.5" fill="white" stroke="var(--gold)" stroke-width="1.2"/>
+            <text x="18" y="151" font-size="8" fill="white" font-weight="700">Douala</text>
+            <!-- Bafoussam -->
+            <circle cx="58" cy="115" r="2.5" fill="white"/>
+            <!-- Garoua -->
+            <circle cx="72" cy="60" r="2.5" fill="white"/>
+            <!-- N'gaoundéré -->
+            <circle cx="68" cy="80" r="2.5" fill="white"/>
+          </svg>
+          <div class="cm-legend">
+            <div><span class="dot" style="background:white;border:1px solid var(--afriland-red);"></span><b>Afriland</b><br><span style="color:var(--grey);">40+ agences</span></div>
+            <div style="margin-top:6px;"><b>Empreinte 4 banques :</b><br>
+              <span style="color:var(--grey);font-size:10px;">Afriland · Ecobank · SG · Access</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Q3 : STRESS SCENARIOS -->
+    <div class="quad">
+      <div class="quad-title">
+        <h2>Stress scenarios</h2>
+        <span class="sep">|</span>
+        <span class="sub">Distance de Mahalanobis · impact CET1</span>
+        <span class="syn-tag">Synthétique</span>
+      </div>
+
+      <div class="stress-list">
+        <div class="stress-row warn">
+          <div>
+            <div class="scen-name">Choc pétrole CEMAC 2014</div>
+            <div class="scen-sub">brent −50 % · recettes budgétaires État −22 %</div>
+          </div>
+          <div class="scen-d">D = 2,8</div>
+          <div class="scen-imp neg">−180 bps</div>
+        </div>
+        <div class="stress-row danger">
+          <div>
+            <div class="scen-name">COVID Mars 2020</div>
+            <div class="scen-sub">PIB Cameroun −2,8 % · NPL mobile money ×3</div>
+          </div>
+          <div class="scen-d">D = 3,1</div>
+          <div class="scen-imp neg">−240 bps</div>
+        </div>
+        <div class="stress-row warn">
+          <div>
+            <div class="scen-name">Crise naira / contagion 2023</div>
+            <div class="scen-sub">FX import +18 % · trade-finance freeze</div>
+          </div>
+          <div class="scen-d">D = 2,5</div>
+          <div class="scen-imp neg">−120 bps</div>
+        </div>
+        <div class="stress-row danger">
+          <div>
+            <div class="scen-name">Rupture peg FCFA · théorique</div>
+            <div class="scen-sub">XAF dévalué de 30 % vs EUR · dette ext +30 %</div>
+          </div>
+          <div class="scen-d">D = 4,7</div>
+          <div class="scen-imp neg">−540 bps</div>
+        </div>
+        <div class="stress-row">
+          <div>
+            <div class="scen-name">Contagion Sahel · putsch CEMAC voisin</div>
+            <div class="scen-sub">downgrade souverain · spread +250 bps</div>
+          </div>
+          <div class="scen-d">D = 2,4</div>
+          <div class="scen-imp neg">−95 bps</div>
+        </div>
+      </div>
+
+      <div class="qsection" style="margin-top:18px">Sensibilité CET1 par facteur (10 000 trials)</div>
+      <div class="chart-wrap small-chart"><canvas id="stressCurve"></canvas></div>
+    </div>
+
+    <!-- Q4 : MÉTIER & FRAUDE -->
+    <div class="quad">
+      <div class="quad-title">
+        <h2>Métier &amp; fraude</h2>
+        <span class="sep">|</span>
+        <span class="sub">Canaux Afriland · 24h glissantes</span>
+        <span class="syn-tag">Synthétique</span>
+      </div>
+
+      <div class="channels">
+        <div class="channel alert">
+          <div class="ch-name">Sara Money · fraude/min</div>
+          <div class="ch-val" id="ch-sara">2,8</div>
+          <div class="ch-bar"><div class="ch-fill" style="width:68%;"></div></div>
+          <div class="sublabel">Seuil interne : 3,5/min</div>
+        </div>
+        <div class="channel warn">
+          <div class="ch-name">SIM-swap · détection rate</div>
+          <div class="ch-val" id="ch-sim">91 %</div>
+          <div class="ch-bar"><div class="ch-fill" style="width:91%;"></div></div>
+          <div class="sublabel">Objectif : ≥ 95 %</div>
+        </div>
+        <div class="channel good">
+          <div class="ch-name">Agency Banking · volume</div>
+          <div class="ch-val" id="ch-agency">4,1 Md FCFA</div>
+          <div class="ch-bar"><div class="ch-fill" style="width:78%;"></div></div>
+          <div class="sublabel">vs J-1 : +6,4 %</div>
+        </div>
+        <div class="channel alert">
+          <div class="ch-name">GNN Mule-Ring · top score</div>
+          <div class="ch-val" id="ch-gnn">0,94</div>
+          <div class="ch-bar"><div class="ch-fill" style="width:94%;background:var(--bad);"></div></div>
+          <div class="sublabel">Cluster Douala-Bonabéri 12 wallets</div>
+        </div>
+      </div>
+
+      <div class="qsection" style="margin-top:18px">Profil de fraude par canal · 24h</div>
+      <div class="chart-wrap small-chart"><canvas id="channelMix"></canvas></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- VIEW 2 — COCKPIT LIVE                                         -->
+<!-- ============================================================ -->
+<div class="view" id="view-cockpit">
+  <div class="cockpit">
+    <div class="hero-grid">
+      <div class="hero">
+        <div class="live-tag"><span class="live-dot"></span></div>
+        <div class="label">VaR portefeuille 1J 99 %</div>
+        <div class="v" id="hero-var">4,18 Md</div>
+        <div class="sub">FCFA · variance-covariance EWMA λ=0,94</div>
+      </div>
+      <div class="hero">
+        <div class="live-tag"><span class="live-dot"></span></div>
+        <div class="label">P&amp;L intraday</div>
+        <div class="v" id="hero-pnl">+316 M</div>
+        <div class="sub">FCFA · trésorerie + change + MoMo</div>
+      </div>
+      <div class="hero">
+        <div class="live-tag"><span class="live-dot"></span></div>
+        <div class="label">Alertes fraude / min</div>
+        <div class="v" id="hero-alerts">14</div>
+        <div class="sub">moyenne 7-jours : 11/min</div>
+      </div>
+      <div class="hero">
+        <div class="live-tag"><span class="live-dot"></span></div>
+        <div class="label">Ratio LCR Bâle III</div>
+        <div class="v" id="hero-lcr">128 %</div>
+        <div class="sub">min COBAC : 100 % · buffer +28 pts</div>
+      </div>
+    </div>
+
+    <div class="cockpit-grid">
+      <section>
+        <h3>Mule-ring detector · GraphSAGE <span class="syn-tag">Synthétique</span></h3>
+        <div style="font-size:12px;color:var(--grey);margin-bottom:8px;">
+          Sous-graphe à plus haut score sur les 4 dernières heures. Nœud rouge = score &gt; 0,9 → escalation analyste fraude.
+        </div>
+        <svg id="gnn-graph" viewBox="0 0 600 350" style="width:100%; height:340px;"></svg>
+      </section>
+
+      <section>
+        <h3>Flux alertes <span class="live-dot"></span></h3>
+        <div class="alert-list" id="alert-feed">
+          <!-- filled live -->
+        </div>
+      </section>
+
+      <section style="grid-column: 1 / 3;">
+        <h3>Distribution P&amp;L 1-jour · VaR &amp; CVaR</h3>
+        <div style="height:230px;"><canvas id="cockpitVar"></canvas></div>
+        <div style="font-size:11px;color:var(--grey);margin-top:6px;">
+          <b>VaR 99 %</b> : 4,2 Md FCFA (≈ 0,44 % des actifs) · <b>CVaR 99 %</b> : 5,9 Md FCFA · ratio 1,40× (zone normale ; en crise on attend 1,8–2,0×).
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- VIEW 3 — MATH                                                 -->
+<!-- ============================================================ -->
+<div class="view" id="view-math">
+<div class="math-view">
+<div class="math-container">
+
+<h2><span class="num">01</span>Value-at-Risk (VaR)</h2>
+<p><b>L'intuition.</b> Une seule grandeur, exprimée en FCFA, qui répond à la question : <i>« demain, dans 99 % des scénarios, je ne perdrai pas plus de combien ? »</i>. JPM l'a livrée gratuitement au monde en 1992 via RiskMetrics ; Bâle l'a inscrite dans la réglementation en 1996.</p>
+<div class="eq">VaR<sub>α</sub> = −Percentile<sub>1−α</sub>(R) × V₀</div>
+<h3>Trois méthodes</h3>
+<table>
+<tr><th>Méthode</th><th>Hypothèse forte</th><th>Force</th><th>Faiblesse</th></tr>
+<tr><td>Variance-covariance</td><td>rendements gaussiens</td><td>rapide, ferme</td><td>sous-estime les queues</td></tr>
+<tr><td>Historique</td><td>passé = futur</td><td>aucune hypothèse de loi</td><td>aveugle aux régimes nouveaux</td></tr>
+<tr><td>Monte Carlo</td><td>générateur paramétré</td><td>flexibilité totale (options)</td><td>coût compute · choix du DGP</td></tr>
+</table>
+<h3>Code minimal — méthode variance-covariance avec EWMA</h3>
+<pre>import numpy as np
+# rendements quotidiens des actifs, fenêtre 250j
+sigma = ewma_cov(returns, lam=0.94)        # 16/N matrice cov pondérée
+w     = np.array([0.40, 0.30, 0.30])       # poids portefeuille
+var_p = w @ sigma @ w                      # variance scalaire
+VaR99 = 2.326 * np.sqrt(var_p) * V0        # z99 = 2.326</pre>
+
+<h2><span class="num">02</span>CVaR (Expected Shortfall)</h2>
+<p>VaR répond à <i>« seuil de pluie »</i> ; CVaR répond à <i>« quelle averse, en moyenne, le jour où il pleut »</i>. Bâle a basculé de VaR à ES en 2019 (FRTB) parce que CVaR est <b>cohérente</b>, <b>convexe</b> et tient compte de la queue au-delà du seuil.</p>
+<div class="eq">CVaR<sub>α</sub> = E[L | L ≥ VaR<sub>α</sub>]</div>
+<p><b>Lecture sur Afriland (synthétique)</b>. En temps normal, ratio CVaR/VaR ≈ 1,40. Sur un choc CEMAC type pétrole 2014, ce ratio passe à 1,85 — la queue grossit, les corrélations entre nos lignes Trésor / Crédit / Mobile Money convergent vers 1.</p>
+
+<h2><span class="num">03</span>Matrice de covariance — l'EWMA</h2>
+<p>Une fenêtre roulante donne le même poids à un jour de 2018 et à hier — ce qui est faux. L'<b>EWMA</b> (Exponentially Weighted Moving Average) pondère exponentiellement, avec un facteur de décroissance λ ≈ 0,94 qui est la valeur historique RiskMetrics (demi-vie ≈ 13 jours).</p>
+<div class="eq">σ²<sub>t</sub> = λ · σ²<sub>t−1</sub> + (1−λ) · r²<sub>t−1</sub></div>
+<p>Effet pratique : la covariance « voit » un choc dès le jour J+1 au lieu de le diluer sur 250 jours.</p>
+
+<h2><span class="num">04</span>Distance de Mahalanobis · à quel point un scénario est « bizarre »</h2>
+<p>La distance de Mahalanobis mesure à combien d'écarts-types pondérés par la covariance se trouve un scénario donné par rapport au centre historique. C'est exactement ce qui distingue un stress test <i>défendable</i> d'un stress test <i>arbitraire</i>.</p>
+<div class="eq">D(x) = √( (x − μ)<sup>T</sup> · Σ<sup>−1</sup> · (x − μ) )</div>
+<table>
+<tr><th>Scénario</th><th>D</th><th>Lecture</th></tr>
+<tr><td>Choc pétrole CEMAC 2014</td><td class="right">2,8</td><td>tous les 10 ans</td></tr>
+<tr><td>COVID Mars 2020</td><td class="right">3,1</td><td>tous les 15–20 ans</td></tr>
+<tr><td>Crise naira / contagion 2023</td><td class="right">2,5</td><td>une fois la décennie</td></tr>
+<tr><td>Rupture peg FCFA — théorique</td><td class="right">4,7</td><td>au-delà de tout historique</td></tr>
+<tr><td>Contagion Sahel</td><td class="right">2,4</td><td>pire choc de la décennie</td></tr>
+</table>
+
+<h2><span class="num">05</span>GraphSAGE pour les mule rings</h2>
+<p>La fraude coordonnée mobile money n'est pas un wallet — c'est une <b>topologie</b>. Un anneau de 30 mules qui se transfèrent 100 000 FCFA en boucle à 02h17 passe sous chaque seuil unitaire, mais constitue un sous-graphe dense identifiable en 2 sauts. <b>GraphSAGE</b> (Hamilton, Ying, Leskovec 2017) apprend par message passing : chaque nœud agrège les features de ses voisins, sur K couches successives.</p>
+<div class="eq">h<sub>v</sub><sup>(l+1)</sup> = σ( W · MEAN({ h<sub>u</sub> : u ∈ N(v) }) + B · h<sub>v</sub><sup>(l)</sup> )</div>
+<h3>Pourquoi ça marche sur Afriland</h3>
+<ul>
+<li><b>Nodes</b> ≈ 8 M (wallets Mobile Money + agents corresponding)</li>
+<li><b>Edges</b> = transferts pondérés par montant, fenêtre glissante 30 jours</li>
+<li><b>Features par nœud</b> (15) : balance, âge wallet, KYC tier, SIM swaps 90j, vélocité géo, score risque marchand, dernière connexion…</li>
+<li><b>Architecture</b> : 2 couches SAGEConv, agrégation MEAN, K=25/10 voisins échantillonnés</li>
+<li><b>Sortie</b> : score 0–1 par wallet → seuil 0,9 = escalation analyste fraude + DS ANIF Cameroun en J+1</li>
+</ul>
+
+<h2><span class="num">06</span>Bâle III · FRTB · COBAC — la cartographie réglementaire</h2>
+<table>
+<tr><th>Pilier</th><th>Niveau international</th><th>Transposition CEMAC</th></tr>
+<tr><td>Capital adequacy</td><td>Bâle III · CET1 ≥ 8 % + buffers</td><td>COBAC R-2010 · CET1 ≥ 10,5 %</td></tr>
+<tr><td>Liquidity</td><td>LCR ≥ 100 % · NSFR ≥ 100 %</td><td>COBAC liquidité ≥ 100 %, NSFR phase pilote 2026</td></tr>
+<tr><td>Market risk</td><td>FRTB · CVaR à 97,5 %</td><td>Approche standard COBAC, pilote IMA réservé</td></tr>
+<tr><td>Operational</td><td>Standardised Measurement Approach</td><td>BIA + add-ons COBAC cyber / fraude</td></tr>
+<tr><td>Model Risk</td><td>SR 11-7 (Fed/OCC 2011, révisée 2026)</td><td>Guidance COBAC en cours · Afriland anticipe</td></tr>
+</table>
+
+<h2><span class="num">07</span>SR 11-7 révisée 2026 · ce qui change pour les modèles fraude</h2>
+<p>Avril 2026, la Fed et l'OCC ont publié la révision la plus substantielle de SR 11-7 depuis 2011. Trois clarifications pertinentes pour Afriland :</p>
+<ul>
+<li><b>Périmètre élargi aux modèles ML supervisés et non supervisés</b> — un GNN GraphSAGE est explicitement <i>in-scope</i> (footnote 3). Conséquence : documentation conceptuelle, validation indépendante, monitoring trimestriel obligatoires.</li>
+<li><b>LLM génératifs reclassés</b> — les modèles génératifs utilisés pour rédiger des narratives de DS sont gouvernés par une annexe distincte (AI Governance Annex § C).</li>
+<li><b>Effective challenge formalisé</b> — trois personnes hors équipe de développement, avec autorité explicite de blocage avant production.</li>
+</ul>
+<p>La COBAC n'a pas encore transposé, mais l'attente implicite — exprimée dans les inspections récentes — est l'alignement progressif.</p>
+
+<h2><span class="num">08</span>Le copilot pattern — qui décide quoi</h2>
+<p>Règle : <b>si l'IA a pris la décision seule, le régulateur considère que VOUS l'avez prise seul</b>. La répartition pratique chez Afriland :</p>
+<table>
+<tr><th>L'IA est bonne à…</th><th>Vous êtes responsable de…</th></tr>
+<tr><td>Classer 10 000 alertes par score de risque</td><td>Décider quelles alertes traiter en J+0</td></tr>
+<tr><td>Résumer 3 ans d'historique d'un client</td><td>Juger l'intention — escroc ou erreur ?</td></tr>
+<tr><td>Pré-rédiger une narrative de DS ANIF</td><td>Signer la DS</td></tr>
+<tr><td>Détecter le drift d'un modèle</td><td>Approuver le ré-entraînement</td></tr>
+<tr><td>Simuler 100 scénarios overnight</td><td>Expliquer la décision au CA</td></tr>
+</table>
+
+<h2><span class="num">09</span>Design des données synthétiques</h2>
+<p>Toutes les valeurs affichées sont synthétiques mais <b>calibrées sur des ordres de grandeur publics et auditables</b>. Trois ancrages :</p>
+<ol>
+<li><b>Sagaci Research 2025</b> — scores nets de satisfaction client (Afriland +71, UBA +51, Ecobank +47, SG +41, BICEC +38, SCB +35, BGFI +32)</li>
+<li><b>EcoMatin 2024</b> — actifs totaux Md FCFA (SCB ~1200, SG ~1100, Afriland ~950, BICEC ~850, UBA ~800)</li>
+<li><b>BEAC / COBAC 2024–25</b> — parts de marché crédits (BICEC 13–15 %, AFG 13,3 %, SCB 13,2 %, SG ~12 %, UBA/Afriland 10–11 %)</li>
+</ol>
+<p>Les KPIs risque d'Afriland (VaR, CET1, NPL) sont synthétisés à partir de fourchettes plausibles d'une banque CEMAC Tier-1 de ~950 Md FCFA d'actifs (NPL CEMAC moyen 9–11 %, CET1 buffer 3–5 pts au-dessus du minimum réglementaire). Aucune donnée client n'a été utilisée.</p>
+
+<h2><span class="num">10</span>Reproductibilité &amp; disclaimer</h2>
+<p>Ce dashboard est un <b>livrable pédagogique</b>. Il n'engage ni Afriland First Bank ni aucun de ses partenaires. Aucune donnée client ou réglementaire interne n'a été utilisée ; toutes les figures de risque affichées sont synthétiques.</p>
+<p><b>Pile technique</b> : single-file HTML, Chart.js 4.4 (CDN), D3.js 7.8 (CDN), JavaScript vanilla. Aucun back-end requis. Animation par <code>setInterval</code> à ~1 Hz.</p>
+<p><b>Reproductibilité</b> : cloner le repo, ouvrir <code>index.html</code> dans un navigateur moderne. Aucune dépendance NPM.</p>
+<p><b>Crédits</b> : structure inspirée du dashboard du Pr Jim Liew (JHU, Lecture 5) ; identité visuelle inspirée du branding d'Afriland First Bank.</p>
+
+</div>
+</div>
+</div>
+
+<footer>
+  <div>
+    © 2026 · Jordan KAMSU-KOM · <b>Dashboard pédagogique synthétique</b> · ne reflète aucun risque réel d'Afriland First Bank.
+  </div>
+  <div class="ref">
+    Liew (JHU Imagine Lecture 5) · Hamilton, Ying, Leskovec (NeurIPS 2017) · Sagaci Research 2025 · EcoMatin 2024 · SR 11-7 révisée 2026
+  </div>
+</footer>
+
+<script>
+/* ====================== Common Data ====================== */
+const BENCH = {
+  // Sagaci 2025 net satisfaction %
+  satisfaction: [
+    { name: "Afriland",  v: 71, isUs: true },
+    { name: "UBA",       v: 51 },
+    { name: "Ecobank",   v: 47 },
+    { name: "Société Générale", v: 41 },
+    { name: "BICEC",     v: 38 },
+    { name: "SCB",       v: 35 },
+    { name: "BGFI",      v: 32 },
+  ],
+  // Credit market share BEAC/COBAC 2024-25 (%)
+  credit: [
+    { name: "BICEC",     v: 14.0 },
+    { name: "AFG",       v: 13.3 },
+    { name: "SCB",       v: 13.2 },
+    { name: "Société Générale", v: 12.0 },
+    { name: "UBA",       v: 10.5 },
+    { name: "Afriland",  v: 10.0, isUs: true },
+    { name: "Ecobank",   v:  9.8 },
+    { name: "Access",    v:  6.2 },
+  ],
+  // Assets Md FCFA EcoMatin 2024
+  assets: [
+    { name: "SCB",       v: 1200 },
+    { name: "Société Générale", v: 1100 },
+    { name: "Afriland",  v:  950, isUs: true },
+    { name: "BICEC",     v:  850 },
+    { name: "UBA",       v:  800 },
+    { name: "Ecobank",   v:  720 },
+    { name: "Access",    v:  340 },
+  ],
+};
+
+/* ====================== View Switcher ====================== */
+document.querySelectorAll(".view-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".view-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("view-" + btn.dataset.view).classList.add("active");
+  });
+});
+
+/* ====================== Clock ====================== */
+function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+function tickClock() {
+  const d = new Date();
+  document.getElementById("clock").textContent =
+    `${pad2(d.getDate())}/${pad2(d.getMonth()+1)}/${d.getFullYear()} · ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())} UTC+1`;
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* ====================== View 1 — Benchmark Bars ====================== */
+function renderBars(containerId, data, unit, max) {
+  const c = document.getElementById(containerId);
+  const mx = max ?? Math.max(...data.map(d => d.v)) * 1.05;
+  c.innerHTML = data.map(d => `
+    <div class="compare-row ${d.isUs ? "afriland" : ""}">
+      <div class="name">${d.name}</div>
+      <div class="bar"><div class="fill" style="width:${(d.v / mx * 100).toFixed(1)}%"></div></div>
+      <div class="val">${d.v}${unit}</div>
+    </div>
+  `).join("");
+}
+renderBars("satisfaction-bars", BENCH.satisfaction, " %", 100);
+renderBars("credit-bars", BENCH.credit, " %", 16);
+renderBars("asset-bars", BENCH.assets, "", 1300);
+
+/* ====================== View 1 — VaR small curve ====================== */
+function bellPoints(mu, sigma, n) {
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const x = mu - 4 * sigma + (i / (n-1)) * 8 * sigma;
+    const y = (1 / (sigma * Math.sqrt(2 * Math.PI))) *
+              Math.exp(-0.5 * Math.pow((x - mu) / sigma, 2));
+    pts.push({ x, y });
+  }
+  return pts;
+}
+const bell1 = bellPoints(0, 1, 80);
+new Chart(document.getElementById("varCurve").getContext("2d"), {
+  type: "line",
+  data: {
+    labels: bell1.map(p => p.x.toFixed(2)),
+    datasets: [{
+      data: bell1.map(p => p.y),
+      borderColor: "#9F1F2F", borderWidth: 2,
+      fill: { target: "origin", below: "rgba(159,31,47,0.10)" },
+      tension: 0.35, pointRadius: 0,
+    }, {
+      // Shade tail
+      data: bell1.map(p => p.x < -2.326 ? p.y : null),
+      borderColor: "rgba(0,0,0,0)",
+      backgroundColor: "rgba(185,28,28,0.55)",
+      fill: { target: "origin" },
+      pointRadius: 0,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    scales: {
+      x: { display: false, grid: { display: false } },
+      y: { display: false, grid: { display: false } },
+    }
+  }
+});
+
+/* ====================== View 1 — Stress curve ====================== */
+const stressLabels = ["−540","−400","−300","−240","−180","−120","−95","0","+50"];
+const stressFreq   = [   2,    5,   12,   25,   40,   60,   55, 220, 100];
+new Chart(document.getElementById("stressCurve").getContext("2d"), {
+  type: "bar",
+  data: {
+    labels: stressLabels,
+    datasets: [{
+      data: stressFreq,
+      backgroundColor: stressFreq.map((_, i) => i < 4 ? "#B91C1C" : i < 7 ? "#B45309" : "#9F1F2F"),
+      borderRadius: 3,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: {
+      callbacks: { label: c => `${c.parsed.y} runs · CET1 impact ${c.label} bps` }
+    } },
+    scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 9 }, color: "#6B6660" } },
+      y: { display: false }
+    }
+  }
+});
+
+/* ====================== View 1 — Channel mix doughnut ====================== */
+new Chart(document.getElementById("channelMix").getContext("2d"), {
+  type: "doughnut",
+  data: {
+    labels: ["Sara Money", "Agency", "Branche", "Online", "Carte"],
+    datasets: [{
+      data: [38, 22, 14, 16, 10],
+      backgroundColor: ["#9F1F2F","#C9A961","#2C1810","#6B6660","#B45309"],
+      borderWidth: 1, borderColor: "#fff",
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false, cutout: "60%",
+    plugins: {
+      legend: { position: "right", labels: { font: { size: 11 }, boxWidth: 12 } },
+      tooltip: { callbacks: { label: c => `${c.label}: ${c.parsed} % fraude détectée` } }
+    }
+  }
+});
+
+/* ====================== View 2 — Hero metrics animation ====================== */
+function jitter(base, pct) { return base * (1 + (Math.random() - 0.5) * pct); }
+function fmtM(n) { return (n / 1e6).toFixed(0) + " M"; }
+function fmtMd(n) { return (n / 1e9).toFixed(2) + " Md"; }
+setInterval(() => {
+  document.getElementById("hero-var").textContent    = fmtMd(jitter(4.18e9, 0.04));
+  document.getElementById("hero-pnl").textContent    = "+" + fmtM(jitter(316e6, 0.10));
+  document.getElementById("hero-alerts").textContent = Math.round(jitter(14, 0.3));
+  document.getElementById("hero-lcr").textContent    = (128 + (Math.random()-0.5)*4).toFixed(0) + " %";
+  // V1 channels
+  document.getElementById("ch-sara").textContent   = jitter(2.8, 0.15).toFixed(1);
+  document.getElementById("ch-sim").textContent    = (91 + (Math.random()-0.5)*2).toFixed(0) + " %";
+  document.getElementById("ch-agency").textContent = jitter(4.1, 0.04).toFixed(1) + " Md FCFA";
+  document.getElementById("ch-gnn").textContent    = (0.92 + Math.random()*0.06).toFixed(2);
+}, 1500);
+
+/* ====================== View 2 — Mule-ring graph (D3) ====================== */
+(function drawGraph() {
+  const svg = d3.select("#gnn-graph");
+  const W = 600, H = 350;
+  // Build a synthetic graph: 12 fraud nodes in a tight cluster + 25 normal nodes
+  const fraud = d3.range(12).map(i => ({ id: "F" + i, fraud: true, score: 0.88 + Math.random()*0.10 }));
+  const normal = d3.range(25).map(i => ({ id: "N" + i, fraud: false, score: 0.05 + Math.random()*0.15 }));
+  const nodes = [...fraud, ...normal];
+  const links = [];
+  // Dense edges inside fraud cluster
+  for (let i = 0; i < fraud.length; i++) {
+    for (let j = i+1; j < fraud.length; j++) {
+      if (Math.random() < 0.55) links.push({ source: fraud[i].id, target: fraud[j].id, fraud: true });
+    }
+  }
+  // Sparse edges among normal
+  for (let i = 0; i < normal.length; i++) {
+    const tgt = normal[Math.floor(Math.random() * normal.length)];
+    if (tgt.id !== normal[i].id) links.push({ source: normal[i].id, target: tgt.id, fraud: false });
+  }
+  // 2 spurious edges fraud → normal
+  links.push({ source: "F3", target: "N4", fraud: false });
+  links.push({ source: "F7", target: "N17", fraud: false });
+
+  const sim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d => d.id).distance(d => d.fraud ? 30 : 70))
+    .force("charge", d3.forceManyBody().strength(-65))
+    .force("center", d3.forceCenter(W/2, H/2))
+    .force("collide", d3.forceCollide(12));
+
+  const link = svg.append("g").attr("stroke-opacity", 0.5)
+    .selectAll("line").data(links).join("line")
+      .attr("stroke", d => d.fraud ? "#B91C1C" : "#B5AFA6")
+      .attr("stroke-width", d => d.fraud ? 1.6 : 0.8);
+
+  const node = svg.append("g")
+    .selectAll("circle").data(nodes).join("circle")
+      .attr("r", d => d.fraud ? 9 : 5)
+      .attr("fill", d => d.fraud ? "#B91C1C" : "#6B6660")
+      .attr("stroke", d => d.fraud ? "#7A1322" : "#fff")
+      .attr("stroke-width", 1.5);
+
+  node.append("title").text(d => `${d.id} — score ${d.score.toFixed(2)}`);
+
+  sim.on("tick", () => {
+    link.attr("x1", d => d.source.x).attr("y1", d => d.source.y)
+        .attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+    node.attr("cx", d => d.x = Math.max(15, Math.min(W-15, d.x)))
+        .attr("cy", d => d.y = Math.max(15, Math.min(H-15, d.y)));
+  });
+
+  // Legend
+  const lg = svg.append("g").attr("transform", `translate(20, 18)`);
+  lg.append("circle").attr("r", 6).attr("fill", "#B91C1C");
+  lg.append("text").attr("x", 12).attr("y", 4).attr("font-size", 11).attr("fill", "#1F2A3A")
+    .text("Mule cluster (GNN score > 0.9) — 12 wallets, Douala-Bonabéri");
+  lg.append("circle").attr("r", 4).attr("cy", 18).attr("fill", "#6B6660");
+  lg.append("text").attr("x", 12).attr("y", 22).attr("font-size", 11).attr("fill", "#1F2A3A")
+    .text("Comptes normaux (échantillon)");
+})();
+
+/* ====================== View 2 — Alert feed live ====================== */
+const ALERT_TYPES = [
+  { type: "SIM swap repeat",  sev: "high",  base: 0.92 },
+  { type: "Geo-velocity > 500 km/h", sev: "high", base: 0.88 },
+  { type: "Mule-ring cluster",       sev: "high", base: 0.93 },
+  { type: "Agent float anomaly",     sev: "med",  base: 0.72 },
+  { type: "PIN retry burst",         sev: "med",  base: 0.68 },
+  { type: "Merchant blacklist",      sev: "med",  base: 0.65 },
+  { type: "VaR breach approach",     sev: "low",  base: 0.42 },
+  { type: "Bancassurance KYC stale", sev: "low",  base: 0.38 },
+];
+const CHANNELS_ALERT = ["MoMo","MoMo","MoMo","Agency","Card","Online","Branch"];
+function pushAlert() {
+  const t = ALERT_TYPES[Math.floor(Math.random() * ALERT_TYPES.length)];
+  const ch = CHANNELS_ALERT[Math.floor(Math.random() * CHANNELS_ALERT.length)];
+  const sc = (t.base + (Math.random()-0.5)*0.08).toFixed(2);
+  const d = new Date();
+  const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  const row = document.createElement("div");
+  row.className = "alert-row";
+  row.innerHTML = `
+    <div class="alert-time">${time}</div>
+    <div><span class="alert-sev ${t.sev}">${t.sev}</span></div>
+    <div>${t.type} · ${ch}</div>
+    <div class="alert-score">${sc}</div>
+  `;
+  const feed = document.getElementById("alert-feed");
+  feed.insertBefore(row, feed.firstChild);
+  while (feed.children.length > 22) feed.removeChild(feed.lastChild);
+}
+for (let i = 0; i < 8; i++) pushAlert();
+setInterval(pushAlert, 1800);
+
+/* ====================== View 2 — Big VaR/CVaR chart ====================== */
+const bell2 = bellPoints(0, 1, 120);
+const VaR_z = -2.326;   // 99%
+const cv_z  = -2.665;   // expected shortfall ≈ E[Z|Z<-2.326] for std normal
+new Chart(document.getElementById("cockpitVar").getContext("2d"), {
+  type: "line",
+  data: {
+    labels: bell2.map(p => p.x.toFixed(2)),
+    datasets: [{
+      label: "Distribution P&L 1J",
+      data: bell2.map(p => p.y),
+      borderColor: "#9F1F2F", borderWidth: 2.2,
+      fill: { target: "origin", below: "rgba(159,31,47,0.06)" },
+      tension: 0.35, pointRadius: 0,
+    }, {
+      label: "Queue 1 %",
+      data: bell2.map(p => p.x < VaR_z ? p.y : null),
+      borderColor: "rgba(0,0,0,0)",
+      backgroundColor: "rgba(185,28,28,0.45)",
+      fill: { target: "origin" },
+      pointRadius: 0,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { enabled: false },
+      annotation: {}
+    },
+    scales: {
+      x: { ticks: { color: "#6B6660", maxTicksLimit: 9 },
+           grid: { color: "#EEEAE2" },
+           title: { display: true, text: "P&L 1J (écarts-types)", color: "#6B6660", font: { size: 11 } }
+         },
+      y: { display: false }
+    }
+  }
+});
+</script>
+</body>
+</html>
